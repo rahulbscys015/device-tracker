@@ -74,7 +74,8 @@ class TrackerService : Service() {
         val loc = getLocation()
         val battery = getBatteryPercent()
         val network = getNetworkType()
-        api.heartbeat(loc?.latitude, loc?.longitude, loc?.accuracy, battery, network)
+        val signals = getSignals()
+        api.heartbeat(loc?.latitude, loc?.longitude, loc?.accuracy, battery, network, signals)
         val cmds = api.pendingCommands()
         for (cmd in cmds) {
             val id = cmd.optString("id")
@@ -151,6 +152,31 @@ class TrackerService : Service() {
             caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
             else -> "other"
         }
+    }
+
+    private fun getSignals(): org.json.JSONObject {
+        val s = org.json.JSONObject()
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+            val info = wm.connectionInfo
+            val ssid = info?.ssid?.replace("\"", "")?.takeIf { it.isNotBlank() && it != "<unknown ssid>" }
+            if (ssid != null) s.put("wifiSsid", ssid)
+            val rssi = info?.rssi
+            if (rssi != null && rssi != -127) s.put("wifiRssi", rssi)
+        } catch (_: Exception) {}
+        try {
+            val bt = (getSystemService(Context.BLUETOOTH_SERVICE) as? android.bluetooth.BluetoothManager)?.adapter
+            if (bt != null) {
+                s.put("bluetoothEnabled", bt.isEnabled)
+                if (bt.isEnabled) {
+                    val bonded = try { bt.bondedDevices?.mapNotNull { it.name ?: it.address } ?: emptyList() } catch (_: SecurityException) { emptyList() }
+                    s.put("bluetoothPairedCount", bonded.size)
+                    if (bonded.isNotEmpty()) s.put("bluetoothPaired", org.json.JSONArray(bonded.take(10)))
+                }
+            }
+        } catch (_: Exception) {}
+        s.put("reportedAt", java.time.Instant.now().toString())
+        return s
     }
 
     private fun createChannels() {

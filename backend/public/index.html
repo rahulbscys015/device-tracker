@@ -69,17 +69,24 @@
     async function loadDevices() {
       const { devices } = await api('/api/devices');
       devicesEl = document.getElementById('devices');
-      devicesEl.innerHTML = devices.map(d => `
+      devicesEl.innerHTML = devices.map(d => {
+        const sig = d.signals || {};
+        const bt = sig.bluetoothPaired ? `BT: ${sig.bluetoothPaired.join(', ')}` : (sig.bluetoothPairedCount != null ? `BT paired: ${sig.bluetoothPairedCount}` : '');
+        const wifi = sig.wifiSsid ? `Wi-Fi: ${sig.wifiSsid}${sig.wifiRssi!=null?` (${sig.wifiRssi}dBm)`:''}` : '';
+        const sigLine = [wifi, bt].filter(Boolean).join(' | ');
+        return `
         <div class="device">
           <strong>${d.name}</strong> <span class="muted">(${d.platform})</span>
-          <div class="muted">Status: ${d.status} | Battery: ${d.battery ?? 'n/a'} | Last seen: ${d.lastSeen ?? 'never'}</div>
+          <div class="muted">Status: ${d.status} | Battery: ${d.battery ?? 'n/a'} | Network: ${d.network ?? 'n/a'}</div>
+          <div class="muted">Last seen: ${d.lastSeen ?? 'never'}</div>
           <div class="muted">Location: ${d.lastLocation ? d.lastLocation.lat.toFixed(5)+', '+d.lastLocation.lng.toFixed(5) : 'unknown'}</div>
+          ${sigLine ? `<div class="muted">Signals: ${sigLine}</div>` : ''}
           <div class="row">
             <button onclick="sendCmd('${d.id}','RING')">Ring</button>
             <button class="secondary" onclick="sendCmd('${d.id}','LOCK')">Lock</button>
             <button class="secondary" onclick="sendCmd('${d.id}','MARK_LOST')">Mark lost</button>
           </div>
-        </div>`).join('') || '<div class="muted">No devices registered.</div>';
+        </div>`}).join('') || '<div class="muted">No devices registered.</div>';
       devices.forEach(d => {
         if (!d.lastLocation) return;
         const latlng = [d.lastLocation.lat, d.lastLocation.lng];

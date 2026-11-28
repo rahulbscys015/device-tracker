@@ -7,7 +7,7 @@ import java.net.URL
 
 class ApiClient(private val baseUrl: String, private val deviceId: String, private val deviceToken: String) {
 
-    fun heartbeat(lat: Double?, lng: Double?, accuracy: Float?, battery: Int?, network: String?): JSONObject {
+    fun heartbeat(lat: Double?, lng: Double?, accuracy: Float?, battery: Int?, network: String?, signals: JSONObject? = null): JSONObject {
         val body = JSONObject().apply {
             if (lat != null && lng != null) {
                 put("lat", lat)
@@ -16,6 +16,7 @@ class ApiClient(private val baseUrl: String, private val deviceId: String, priva
             }
             if (battery != null) put("battery", battery)
             if (network != null) put("network", network)
+            if (signals != null) put("signals", signals)
         }
         return JSONObject(post("/api/devices/$deviceId/heartbeat", body))
     }
