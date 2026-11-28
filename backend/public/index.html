@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Device Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f5f7fb; color: #1b2430; }
+    header { padding: 16px 20px; background: #111827; color: #fff; }
+    .wrap { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; }
+    .card { background: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    #map { height: 70vh; border-radius: 10px; }
+    input, select, button { width: 100%; padding: 8px; margin: 4px 0 10px; box-sizing: border-box; }
+    button { cursor: pointer; background: #2563eb; color: white; border: 0; border-radius: 6px; }
+    button.secondary { background: #475569; }
+    .device { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+    .muted { color: #64748b; font-size: 12px; }
+    .row { display: flex; gap: 8px; } .row button { width: auto; flex: 1; }
+    @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } #map { height: 50vh; } }
+  </style>
+</head>
+<body>
+  <header><strong>Device Tracker</strong> <span class="muted" style="color:#cbd5e1">MVP dashboard</span></header>
+  <div class="wrap">
+    <div>
+      <div class="card" id="loginCard">
+        <h3>Login</h3>
+        <input id="email" placeholder="Email" value="admin@example.com" />
+        <input id="password" type="password" placeholder="Password" value="changeme123" />
+        <button onclick="login()">Login</button>
+        <div id="loginMsg" class="muted"></div>
+      </div>
+      <div class="card" id="appCard" style="display:none">
+        <h3>Devices</h3>
+        <div id="devices"></div>
+        <hr/>
+        <h4>Register device</h4>
+        <input id="newName" placeholder="Device name" />
+        <select id="newPlatform"><option>android</option><option>ios</option><option>windows</option><option>macos</option></select>
+        <input id="newModel" placeholder="Model (optional)" />
+        <button onclick="registerDevice()">Register</button>
+        <div id="regResult" class="muted"></div>
+      </div>
+    </div>
+    <div class="card"><div id="map"></div></div>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    let token = localStorage.getItem('dt_token');
+    let map, markers = {};
+    function initMap() {
+      map = L.map('map').setView([20, 0], 2);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap' }).addTo(map);
+    }
+    async function api(path, opts={}) {
+      const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer '+token } : {}), ...(opts.headers||{}) } });
+      const data = await res.json().catch(()=>({}));
+      if (!res.ok) throw new Error(data.error || res.statusText);
+      return data;
+    }
+    async function login() {
+      try {
+        const data = await api('/api/auth/login', { method:'POST', body: JSON.stringify({ email: email.value, password: password.value }) });
+        token = data.token; localStorage.setItem('dt_token', token);
+        loginCard.style.display='none'; appCard.style.display='block'; loadDevices();
+      } catch(e) { loginMsg.textContent = e.message; }
+    }
+    async function loadDevices() {
+      const { devices } = await api('/api/devices');
+      devicesEl = document.getElementById('devices');
+      devicesEl.innerHTML = devices.map(d => `
+        <div class="device">
+          <strong>${d.name}</strong> <span class="muted">(${d.platform})</span>
+          <div class="muted">Status: ${d.status} | Battery: ${d.battery ?? 'n/a'} | Last seen: ${d.lastSeen ?? 'never'}</div>
+          <div class="muted">Location: ${d.lastLocation ? d.lastLocation.lat.toFixed(5)+', '+d.lastLocation.lng.toFixed(5) : 'unknown'}</div>
+          <div class="row">
+            <button onclick="sendCmd('${d.id}','RING')">Ring</button>
+            <button class="secondary" onclick="sendCmd('${d.id}','LOCK')">Lock</button>
+            <button class="secondary" onclick="sendCmd('${d.id}','MARK_LOST')">Mark lost</button>
+          </div>
+        </div>`).join('') || '<div class="muted">No devices registered.</div>';
+      devices.forEach(d => {
+        if (!d.lastLocation) return;
+        const latlng = [d.lastLocation.lat, d.lastLocation.lng];
+        if (markers[d.id]) markers[d.id].setLatLng(latlng).bindPopup(d.name);
+        else markers[d.id] = L.marker(latlng).addTo(map).bindPopup(d.name);
+      });
+    }
+    async function registerDevice() {
+      try {
+        const data = await api('/api/devices/register', { method:'POST', body: JSON.stringify({ name:newName.value, platform:newPlatform.value, model:newModel.value }) });
+        regResult.textContent = 'Device token (save securely): ' + data.device.deviceToken + ' | ID: ' + data.device.id;
+        loadDevices();
+      } catch(e) { regResult.textContent = e.message; }
+    }
+    async function sendCmd(id, type) {
+      if (!confirm(`Send ${type} to device?`)) return;
+      await api(`/api/devices/${id}/commands`, { method:'POST', body: JSON.stringify({ type, payload: {} }) });
+      loadDevices();
+    }
+    initMap();
+    if (token) { loginCard.style.display='none'; appCard.style.display='block'; loadDevices().catch(()=>{ localStorage.removeItem('dt_token'); location.reload(); }); }
+  </script>
+</body>
+</html>
