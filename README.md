@@ -1,59 +1,73 @@
-# Device Tracker (MVP Scaffold)
+# Device Tracker
 
-A prototype anti-theft/device-tracking system with:
+A real Android device-tracking system with a web dashboard and backend.
 
-- **Backend API** (`backend/`) - Node.js/Express, JSON-file storage, device registration, heartbeats, command queue.
-- **Web dashboard** (`backend/public/`) - simple map/list UI served by the backend.
-- **Android scaffold** (`android/`) - Kotlin source scaffold for registration, heartbeat, and command polling.
-- **iOS scaffold** (`ios/`) - SwiftUI source scaffold for feasible tracking/reporting features.
+## What’s included
 
-> **Important:** This is an MVP scaffold, not a production-ready security product. Review platform policies, security, privacy, and legal requirements before real use.
+- **`backend/`** - Node.js/Express API + web dashboard. Handles device registration, heartbeats, location, command queue, and dashboard UI.
+- **`android-app/`** - Real Android app (Kotlin, Gradle). Sends location/battery/network heartbeats, polls commands, and supports Ring/Message/Mark lost/Lock (Lock requires enabling Device Admin on the phone).
 
-## Platform reality
-
-| Platform | Included in scaffold | Feasible now | Major limitation |
-|---|---|---|---|
-| Android | Yes | Registration, heartbeat/location, command polling, ring/message hooks | True remote lock/wipe/uninstall protection needs Device Admin / Android Enterprise MDM integration and Play policy compliance. |
-| iPhone/iOS | Yes (limited) | Registration, location/heartbeat when app has permission, last seen, command polling hooks | **A simple consumer app cannot remotely lock/wipe an iPhone like Find My.** Full lock/wipe requires Apple MDM/enrolled device management. |
-
-## Quick start (backend + dashboard)
+## 1. Run the backend
 
 ```bash
-cd device-tracker/backend
+cd backend
 npm install
 npm start
 ```
 
 Open `http://localhost:3000`.
 
-Default demo credentials (change before any real use):
+Default login (change before real use):
 - Email: `admin@example.com`
 - Password: `changeme123`
 
-## API overview
+For a real phone on the same Wi-Fi, run the backend on your PC and use your PC’s LAN IP in the app, e.g. `http://192.168.1.10:3000`. Make sure Windows Firewall allows port 3000.
 
-- `POST /api/auth/login` - login, returns bearer token.
-- `POST /api/devices/register` - register device (device token auth after registration).
-- `POST /api/devices/:id/heartbeat` - device heartbeat/location update.
-- `GET /api/devices/:id/commands/pending` - device polls pending commands.
-- `POST /api/devices/:id/commands/:commandId/ack` - device acknowledges command.
-- `GET /api/devices` - dashboard device list.
-- `POST /api/devices/:id/commands` - dashboard creates command (`RING`, `LOCK`, `MESSAGE`, `MARK_LOST`).
+## 2. Register a device
 
-## Security warnings
+1. Log into the dashboard.
+2. Register a device (platform: `android`).
+3. Copy the **Device ID** and **Device Token**.
 
-- **Use only on devices you own or have explicit consent to manage.**
-- Change default credentials and `JWT_SECRET` before any deployment.
-- Use HTTPS in production; never send device/location data over plain HTTP.
-- Add MFA, rate limiting, proper database, audit review, and secret management before production.
-- Remote lock/wipe are sensitive actions - require confirmation, MFA, and audit logs.
-- Location/camera/mic data can be legally sensitive. Collect minimum data and define retention/deletion policy.
+## 3. Build and install the Android app
 
-## What to build next
+### Option A: Android Studio
+1. Open `android-app/` in Android Studio.
+2. Let Gradle sync.
+3. Build > Build APK(s), or run on a connected phone.
 
-1. Replace JSON storage with PostgreSQL/SQLite + migrations.
-2. Add proper user accounts, MFA, and device ownership model.
-3. Implement Android foreground location service + FCM push channel.
-4. Implement iOS location permissions/background modes only where justified; document App Store/MDM constraints.
-5. Add command signing, device attestation, and tamper/audit logging.
-6. Add disk-encryption guidance (BitLocker/FileVault) - tracking alone is not full anti-theft protection.
+### Option B: Command line
+Requires JDK 17+ and Android SDK.
+
+```powershell
+cd android-app
+$env:JAVA_HOME="C:\Path\To\JDK21"
+$env:ANDROID_HOME="C:\Users\<you>\AppData\Local\Android\Sdk"
+.\gradlew assembleDebug
+```
+
+APK output: `android-app/app/build/outputs/apk/debug/app-debug.apk`
+
+## 4. Configure the app on your phone
+
+1. Install the APK.
+2. Open **Device Tracker**.
+3. Enter Backend URL, Device ID, Device Token.
+4. Tap **Save & Start Tracking**.
+5. Grant location and notification permissions. For reliable tracking, allow background location.
+6. For remote lock, tap **Enable Device Admin (for Lock)** and activate it.
+
+## Commands
+
+- **RING** - shows a high-priority notification on the device.
+- **MESSAGE** - shows a dashboard message notification.
+- **MARK_LOST** - marks device as lost in dashboard and acknowledges.
+- **LOCK** - locks device if Device Admin is enabled; otherwise reports admin required.
+
+## Important limitations
+
+- **Offline/powered off/factory reset** devices only show last known location.
+- **Android lock** requires Device Admin to be enabled by the user. Stronger anti-theft control needs Android Enterprise/MDM.
+- **iOS** is not included as a real anti-theft app here because Apple restricts remote lock/wipe/always-on tracking for simple consumer apps; MDM/Find My are the proper iOS paths.
+- This is a self-hosted tool - secure it before exposing beyond your local network (HTTPS, strong secrets, MFA, proper DB, audit hardening).
+- Use only on devices you own or have explicit consent to manage.

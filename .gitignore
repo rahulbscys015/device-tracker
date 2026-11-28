@@ -3,9 +3,18 @@ node_modules/
 *.log
 .DS_Store
 backend/data/db.json
-android/.gradle/
-android/build/
-android/local.properties
-ios/DerivedData/
+
+# Android
+android-app/.gradle/
+android-app/local.properties
+android-app/**/build/
+android-app/.idea/
+android-app/*.iml
+android-app/app/*.iml
+android-app/captures/
+android-app/.externalNativeBuild/
+android-app/.cxx/
+
+# Keys
 *.keystore
 *.jks
